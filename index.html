@@ -960,7 +960,7 @@
       </div>
     </div>
 
-    <!-- Current Date & Time only (CASH BILL / UNDER RULE 65(4) removed from header) -->
+    <!-- Current Date & Time only -->
     <div class="center-clock-box">
       <div class="live-time" id="live-clock">Loading Date &amp; Time...</div>
     </div>
@@ -1205,7 +1205,7 @@
           </div>
         </div>
 
-        <!-- (ii) ADD MEDICINE SUB-SECTION (VERTICAL ROW FORM + RESPONSIVE MOBILE/DESKTOP) -->
+        <!-- (ii) ADD MEDICINE SUB-SECTION (VERTICAL ROW FORM + RESPONSIVE MOBILE/DESKTOP + STAYS ON PAGE AFTER SAVE) -->
         <div id="inv-add" class="inv-subview panel-card hidden">
           <div class="toolbar-row" style="max-width: 720px; margin: 0 auto 16px auto;">
             <div>
@@ -2425,9 +2425,10 @@
       }
 
       saveData();
+      renderStockSection();
       document.getElementById("add-med-cards-container").innerHTML = "";
       addMedicineEntryCard();
-      switchInvSub("stock");
+      alert(addedCount + " medicine(s) saved to Stock! Ready to add more.");
     }
 
     // --- INVENTORY: (iii) DELETE MEDICINE ---
