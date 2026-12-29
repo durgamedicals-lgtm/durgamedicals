@@ -178,14 +178,25 @@
       box-shadow: 0 0 0 3px rgba(13, 115, 119, 0.12);
     }
 
-    .form-control:disabled {
+    .form-control:disabled,
+    .form-control[readonly] {
       background: #f1f5f9;
       color: var(--text-dark);
+    }
+
+    .form-control:disabled {
       cursor: not-allowed;
     }
 
     .uppercase-input {
       text-transform: uppercase;
+    }
+
+    .unit-price-highlight {
+      font-weight: 700;
+      color: var(--primary-teal) !important;
+      background: #f0fdfa !important;
+      border-color: #99f6e4 !important;
     }
 
     .btn {
@@ -597,7 +608,7 @@
     }
 
     .vertical-field-row label {
-      width: 170px;
+      width: 185px;
       flex-shrink: 0;
       font-size: 0.88rem;
       font-weight: 600;
@@ -1136,11 +1147,11 @@
           <div class="home-card">
             <div>
               <h3>Inventory Management</h3>
-              <p>Edit stock quantities, MRP, batches, expiry dates, and custom medicine categories.</p>
+              <p>Edit stock quantities, strip size, MRP, unit sale price, batches, expiry dates, and custom categories.</p>
               <div class="quick-links-grid">
                 <button class="quick-box" onclick="goInventory('stock')">
                   <strong>(i) Stock</strong>
-                  <span>View &amp; inline edit any item</span>
+                  <span>View Unit Sale Price &amp; edit</span>
                 </button>
                 <button class="quick-box" onclick="goInventory('add')">
                   <strong>(ii) Add Medicine</strong>
@@ -1245,12 +1256,12 @@
       <!-- INVENTORY VIEW -->
       <div id="view-inventory" class="main-view hidden">
 
-        <!-- (i) STOCK SUB-SECTION -->
+        <!-- (i) STOCK SUB-SECTION (WITH STRIP SIZE & UNIT SALE PRICE) -->
         <div id="inv-stock" class="inv-subview panel-card">
           <div class="toolbar-row">
             <div>
               <div class="panel-title">Inventory &gt; Stock</div>
-              <div class="panel-subtitle" style="margin-bottom:0;">Click <strong>Edit</strong> on any medicine row to update Name, Category, Batch, Schedule, Dates (MM/YYYY), MRP, or Qty</div>
+              <div class="panel-subtitle" style="margin-bottom:0;">Unit Sale Price is automatically calculated as <strong>MRP ÷ Size of Strip</strong>. Click <strong>Edit</strong> on any row to modify details.</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <input type="text" id="stock-search" class="form-control" style="max-width: 240px;" placeholder="Search medicine or batch..." oninput="renderStockTable()" />
@@ -1271,7 +1282,9 @@
                   <th>Schedule</th>
                   <th>MFG Date (MM/YYYY)</th>
                   <th>Expiry Date (MM/YYYY)</th>
+                  <th>Strip Size</th>
                   <th>MRP (₹)</th>
+                  <th>Unit Sale Price (₹)</th>
                   <th>Qty in Stock</th>
                   <th>Status</th>
                   <th>Actions</th>
@@ -1282,12 +1295,12 @@
           </div>
         </div>
 
-        <!-- (ii) ADD MEDICINE SUB-SECTION (CAMERA SCAN + PREVIEW + VERTICAL ROW FORM) -->
+        <!-- (ii) ADD MEDICINE SUB-SECTION (CAMERA SCAN + STRIP SIZE + AUTO UNIT PRICE + VERTICAL ROW FORM) -->
         <div id="inv-add" class="inv-subview panel-card hidden">
           <div class="toolbar-row" style="max-width: 720px; margin: 0 auto 16px auto;">
             <div>
               <div class="panel-title">Inventory &gt; Add Medicine</div>
-              <div class="panel-subtitle" style="margin-bottom:0;">Capture a photo to auto-extract details into a preview, or fill the form below. Name &amp; Batch auto-capitalize; Dates use MM/YYYY.</div>
+              <div class="panel-subtitle" style="margin-bottom:0;">Capture a photo to auto-extract details into a preview, or fill the form below. Name &amp; Batch auto-capitalize; Dates use MM/YYYY; Unit Sale Price auto-calculates from MRP ÷ Strip Size.</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="openSettingsModal('categories')">Edit Types / Schedules</button>
@@ -1353,6 +1366,7 @@
                   <th>Schedule</th>
                   <th>MFG Date</th>
                   <th>Expiry Date</th>
+                  <th>Strip Size</th>
                   <th>MRP (₹)</th>
                   <th>Qty</th>
                 </tr>
@@ -1622,7 +1636,7 @@
     </main>
   </div>
 
-  <!-- CAPTURED MEDICINE PREVIEW MODAL (WITH EDIT DETAILS & SAVE TO STOCK OPTIONS) -->
+  <!-- CAPTURED MEDICINE PREVIEW MODAL (WITH EDIT DETAILS, STRIP SIZE, UNIT SALE PRICE & SAVE TO STOCK) -->
   <div id="ocr-preview-modal" class="modal-backdrop" onclick="if(event.target===this) closeModal('ocr-preview-modal')">
     <div class="modal-box" style="max-width: 600px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -1668,7 +1682,7 @@
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;">
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
         <div class="form-group">
           <label>MFG Date (MM/YYYY):</label>
           <input type="month" id="ocr-med-mfg" class="form-control ocr-field" disabled />
@@ -1677,9 +1691,20 @@
           <label>EXP Date (MM/YYYY):</label>
           <input type="month" id="ocr-med-exp" class="form-control ocr-field" disabled />
         </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;">
+        <div class="form-group">
+          <label>Strip Size (Units):</label>
+          <input type="number" id="ocr-med-strip-size" class="form-control ocr-field" min="1" value="10" disabled oninput="updateOcrUnitPrice()" />
+        </div>
         <div class="form-group">
           <label>MRP (₹):</label>
-          <input type="number" step="0.01" id="ocr-med-mrp" class="form-control ocr-field" disabled />
+          <input type="number" step="0.01" id="ocr-med-mrp" class="form-control ocr-field" disabled oninput="updateOcrUnitPrice()" />
+        </div>
+        <div class="form-group">
+          <label>Unit Sale Price (₹):</label>
+          <input type="text" id="ocr-med-unit-price" class="form-control unit-price-highlight" readonly placeholder="0.00" />
         </div>
       </div>
 
@@ -1693,7 +1718,7 @@
     </div>
   </div>
 
-  <!-- EDIT MEDICINE MODAL -->
+  <!-- EDIT MEDICINE MODAL (WITH STRIP SIZE & AUTO UNIT SALE PRICE) -->
   <div id="edit-med-modal" class="modal-backdrop" onclick="if(event.target===this) closeModal('edit-med-modal')">
     <div class="modal-box" style="max-width: 540px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
@@ -1725,7 +1750,7 @@
           <input type="number" id="edit-med-qty" class="form-control" min="0" />
         </div>
       </div>
-      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;">
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
         <div class="form-group">
           <label>MFG Date (MM/YYYY):</label>
           <input type="month" id="edit-med-mfg" class="form-control" />
@@ -1734,9 +1759,19 @@
           <label>EXP Date (MM/YYYY):</label>
           <input type="month" id="edit-med-exp" class="form-control" />
         </div>
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;">
+        <div class="form-group">
+          <label>Strip Size (Units):</label>
+          <input type="number" id="edit-med-strip-size" class="form-control" min="1" value="10" oninput="updateEditUnitPrice()" />
+        </div>
         <div class="form-group">
           <label>MRP (₹):</label>
-          <input type="number" step="0.01" id="edit-med-mrp" class="form-control" />
+          <input type="number" step="0.01" id="edit-med-mrp" class="form-control" oninput="updateEditUnitPrice()" />
+        </div>
+        <div class="form-group">
+          <label>Unit Sale Price (₹):</label>
+          <input type="text" id="edit-med-unit-price" class="form-control unit-price-highlight" readonly placeholder="0.00" />
         </div>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
@@ -1881,6 +1916,14 @@
       return String(n).padStart(5, "0");
     }
 
+    // --- UNIT SALE PRICE HELPER ---
+    function calculateUnitSalePrice(mrp, stripSize) {
+      const m = parseFloat(mrp);
+      const s = parseFloat(stripSize);
+      if (isNaN(m) || m < 0 || isNaN(s) || s <= 0) return 0;
+      return Number((m / s).toFixed(2));
+    }
+
     const DEFAULT_DATA = {
       updatedAt: 0,
       credentials: { username: "admin", password: "durga123" },
@@ -1909,12 +1952,12 @@
       schedules: ["G", "H", "H1", "H, H1", "G, H"],
       nextBillNo: 1,
       inventory: [
-        { id: "m1", name: "PARACETAMOL 650MG TABLETS", type: "Tablets", batch: "P-34201", schedule: "G", mfg: "2025-08", exp: "2028-07", mrp: 37.50, qty: 140 },
-        { id: "m2", name: "AMOXICILLIN 500MG CAPSULES", type: "Tablets", batch: "AMX-5512", schedule: "H1", mfg: "2025-10", exp: "2027-09", mrp: 82.00, qty: 65 },
-        { id: "m3", name: "COUGH SYRUP 100ML", type: "Syrups", batch: "CS-9081", schedule: "G", mfg: "2025-06", exp: "2027-01", mrp: 140.00, qty: 18 },
-        { id: "m4", name: "CIPROFLOXACIN EYE DROPS 5ML", type: "Drops (Eye/Ear/Nasal)", batch: "CP-7821", schedule: "H", mfg: "2025-04", exp: "2027-02", mrp: 45.00, qty: 24 },
-        { id: "m5", name: "BETADINE OINTMENT 20G", type: "Creams / Ointments", batch: "BT-1120", schedule: "G", mfg: "2025-03", exp: "2026-10", mrp: 115.00, qty: 10 },
-        { id: "m6", name: "AZITHROMYCIN 500MG TABLETS", type: "Tablets", batch: "AZI-7104", schedule: "H1", mfg: "2025-09", exp: "2027-08", mrp: 120.00, qty: 0 }
+        { id: "m1", name: "PARACETAMOL 650MG TABLETS", type: "Tablets", batch: "P-34201", schedule: "G", mfg: "2025-08", exp: "2028-07", stripSize: 15, mrp: 37.50, unitPrice: 2.50, qty: 140 },
+        { id: "m2", name: "AMOXICILLIN 500MG CAPSULES", type: "Tablets", batch: "AMX-5512", schedule: "H1", mfg: "2025-10", exp: "2027-09", stripSize: 10, mrp: 82.00, unitPrice: 8.20, qty: 65 },
+        { id: "m3", name: "COUGH SYRUP 100ML", type: "Syrups", batch: "CS-9081", schedule: "G", mfg: "2025-06", exp: "2027-01", stripSize: 1, mrp: 140.00, unitPrice: 140.00, qty: 18 },
+        { id: "m4", name: "CIPROFLOXACIN EYE DROPS 5ML", type: "Drops (Eye/Ear/Nasal)", batch: "CP-7821", schedule: "H", mfg: "2025-04", exp: "2027-02", stripSize: 1, mrp: 45.00, unitPrice: 45.00, qty: 24 },
+        { id: "m5", name: "BETADINE OINTMENT 20G", type: "Creams / Ointments", batch: "BT-1120", schedule: "G", mfg: "2025-03", exp: "2026-10", stripSize: 1, mrp: 115.00, unitPrice: 115.00, qty: 10 },
+        { id: "m6", name: "AZITHROMYCIN 500MG TABLETS", type: "Tablets", batch: "AZI-7104", schedule: "H1", mfg: "2025-09", exp: "2027-08", stripSize: 5, mrp: 120.00, unitPrice: 24.00, qty: 0 }
       ],
       bills: [],
       copiedH1BillIds: []
@@ -1971,7 +2014,16 @@
         schedules: Array.isArray(incoming.schedules) && incoming.schedules.length > 0
           ? incoming.schedules
           : DEFAULT_DATA.schedules,
-        inventory: Array.isArray(incoming.inventory) ? incoming.inventory : DEFAULT_DATA.inventory,
+        inventory: Array.isArray(incoming.inventory)
+          ? incoming.inventory.map(m => {
+              const s = parseFloat(m.stripSize) > 0 ? parseFloat(m.stripSize) : 1;
+              return {
+                ...m,
+                stripSize: s,
+                unitPrice: calculateUnitSalePrice(m.mrp, s)
+              };
+            })
+          : DEFAULT_DATA.inventory,
         bills: Array.isArray(incoming.bills) ? incoming.bills : [],
         copiedH1BillIds: Array.isArray(incoming.copiedH1BillIds) ? incoming.copiedH1BillIds : []
       };
@@ -2388,7 +2440,6 @@
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 2);
       const upper = text.toUpperCase();
 
-      // Medicine Name: pick first clean line that isn't a label like B.No, MRP, MFG, EXP, Schedule
       let name = "";
       for (const line of lines) {
         const lu = line.toUpperCase();
@@ -2399,27 +2450,26 @@
         }
       }
 
-      // Batch Number
       let batch = "";
       const batchMatch = upper.match(/(?:B\.?\s*NO|BATCH(?:\s*NO)?|LOT(?:\s*NO)?)\s*[\.:\-\s#]*([A-Z0-9\-\/]{3,20})/);
       if (batchMatch) batch = batchMatch[1].trim();
 
-      // MFG Date
       let mfg = "";
       const mfgMatch = upper.match(/(?:MFG|MFD|M\.?\s*D\.?)(?:\s*DATE)?\s*[\.:\-\s]*([A-Z0-9\/\-]{4,12})/);
       if (mfgMatch) mfg = parseDateToYearMonth(mfgMatch[1]);
 
-      // EXP Date
       let exp = "";
       const expMatch = upper.match(/(?:EXP|EXPIRY|E\.?\s*D\.?)(?:\s*DATE)?\s*[\.:\-\s]*([A-Z0-9\/\-]{4,12})/);
       if (expMatch) exp = parseDateToYearMonth(expMatch[1]);
 
-      // MRP
       let mrp = "";
       const mrpMatch = upper.match(/(?:MRP|M\.R\.P\.?|RS\.?|₹)\s*[\.:\-\s]*(\d+(?:\.\d{1,2})?)/);
       if (mrpMatch) mrp = mrpMatch[1];
 
-      // Schedule
+      let stripSize = 10;
+      const stripMatch = upper.match(/(\d{1,3})\s*(?:TABS?|TABLETS?|CAPS?|CAPSULES?|UNITS?|NOS?)/);
+      if (stripMatch) stripSize = parseInt(stripMatch[1], 10) || 10;
+
       let schedule = appData.schedules[0] || "G";
       if (/\bSCHEDULE\s*H1\b/.test(upper) && appData.schedules.includes("H1")) {
         schedule = "H1";
@@ -2429,7 +2479,7 @@
 
       const type = detectMedicineTypeFromText(text);
 
-      return { name, batch, mfg, exp, mrp, schedule, type };
+      return { name, batch, mfg, exp, mrp, stripSize, schedule, type };
     }
 
     async function handleMedicineImageCapture(event) {
@@ -2481,6 +2531,13 @@
       openOcrPreviewModal(dataUrl, extractedText, details);
     }
 
+    function updateOcrUnitPrice() {
+      const mrp = document.getElementById("ocr-med-mrp").value;
+      const stripSize = document.getElementById("ocr-med-strip-size").value;
+      const unit = calculateUnitSalePrice(mrp, stripSize);
+      document.getElementById("ocr-med-unit-price").value = unit > 0 ? unit.toFixed(2) : "0.00";
+    }
+
     function openOcrPreviewModal(imgSrc, rawText, details) {
       document.getElementById("ocr-preview-img").src = imgSrc;
       document.getElementById("ocr-raw-text").textContent = rawText.trim() || "(No readable text detected — click Edit Details to fill manually.)";
@@ -2497,10 +2554,11 @@
       document.getElementById("ocr-med-batch").value = (details.batch || "").toUpperCase();
       document.getElementById("ocr-med-mfg").value = details.mfg || "";
       document.getElementById("ocr-med-exp").value = details.exp || "";
+      document.getElementById("ocr-med-strip-size").value = details.stripSize || 10;
       document.getElementById("ocr-med-mrp").value = details.mrp || "";
       document.getElementById("ocr-med-qty").value = 10;
+      updateOcrUnitPrice();
 
-      // Start preview fields locked until user clicks "Edit Details"
       document.querySelectorAll(".ocr-field").forEach(el => el.disabled = true);
       document.getElementById("btn-ocr-edit").classList.remove("hidden");
       document.getElementById("ocr-mode-note").innerHTML = 'Review the extracted details below. Click <strong>Edit Details</strong> to make corrections, or <strong>Save to Stock</strong> to add immediately.';
@@ -2529,11 +2587,13 @@
       const qty = parseInt(document.getElementById("ocr-med-qty").value, 10) || 0;
       const mfg = document.getElementById("ocr-med-mfg").value;
       const exp = document.getElementById("ocr-med-exp").value;
+      const stripSize = parseFloat(document.getElementById("ocr-med-strip-size").value) || 1;
       const mrp = parseFloat(document.getElementById("ocr-med-mrp").value) || 0;
+      const unitPrice = calculateUnitSalePrice(mrp, stripSize);
 
       appData.inventory.push({
         id: "med_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        name, type, batch, schedule, mfg, exp, mrp, qty
+        name, type, batch, schedule, mfg, exp, stripSize, mrp, unitPrice, qty
       });
 
       saveData();
@@ -2570,11 +2630,13 @@
 
       const tbody = document.getElementById("stock-table-body");
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; color:var(--text-muted); padding:20px;">No medicines found in ${escapeHtml(currentStockCategory)}.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="13" style="text-align:center; color:var(--text-muted); padding:20px;">No medicines found in ${escapeHtml(currentStockCategory)}.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtered.map((m, idx) => {
+        const stripSize = parseFloat(m.stripSize) > 0 ? parseFloat(m.stripSize) : 1;
+        const unitSalePrice = calculateUnitSalePrice(m.mrp, stripSize);
         const statusBadge = m.qty <= 0
           ? `<span class="badge badge-red">Out of Stock</span>`
           : (m.qty <= 10 ? `<span class="badge badge-amber">Low Stock</span>` : `<span class="badge badge-green">In Stock</span>`);
@@ -2587,7 +2649,9 @@
             <td><span class="badge badge-blue">${escapeHtml(m.schedule)}</span></td>
             <td>${formatMonthYearDisplay(m.mfg)}</td>
             <td>${formatMonthYearDisplay(m.exp)}</td>
+            <td>${stripSize}</td>
             <td>₹${Number(m.mrp).toFixed(2)}</td>
+            <td><strong style="color:var(--primary-teal);">₹${unitSalePrice.toFixed(2)}</strong></td>
             <td><strong>${m.qty}</strong></td>
             <td>${statusBadge}</td>
             <td><button class="btn btn-outline btn-sm" onclick="openEditMedicineModal('${m.id}')">&#9998; Edit</button></td>
@@ -2597,6 +2661,13 @@
     }
 
     // --- EDIT MEDICINE MODAL ---
+    function updateEditUnitPrice() {
+      const mrp = document.getElementById("edit-med-mrp").value;
+      const stripSize = document.getElementById("edit-med-strip-size").value;
+      const unit = calculateUnitSalePrice(mrp, stripSize);
+      document.getElementById("edit-med-unit-price").value = unit > 0 ? unit.toFixed(2) : "0.00";
+    }
+
     function openEditMedicineModal(medId) {
       const med = appData.inventory.find(m => m.id === medId);
       if (!med) return;
@@ -2616,7 +2687,9 @@
       document.getElementById("edit-med-qty").value = med.qty;
       document.getElementById("edit-med-mfg").value = toYearMonth(med.mfg);
       document.getElementById("edit-med-exp").value = toYearMonth(med.exp);
+      document.getElementById("edit-med-strip-size").value = parseFloat(med.stripSize) > 0 ? med.stripSize : 1;
       document.getElementById("edit-med-mrp").value = med.mrp;
+      updateEditUnitPrice();
 
       openModal("edit-med-modal");
     }
@@ -2639,7 +2712,9 @@
       med.qty = parseInt(document.getElementById("edit-med-qty").value, 10) || 0;
       med.mfg = document.getElementById("edit-med-mfg").value;
       med.exp = document.getElementById("edit-med-exp").value;
+      med.stripSize = parseFloat(document.getElementById("edit-med-strip-size").value) || 1;
       med.mrp = parseFloat(document.getElementById("edit-med-mrp").value) || 0;
+      med.unitPrice = calculateUnitSalePrice(med.mrp, med.stripSize);
 
       saveData();
       closeModal("edit-med-modal");
@@ -2666,6 +2741,15 @@
         }
       }
       renumberMedicineEntryCards();
+    }
+
+    function updateAddCardUnitPrice(el) {
+      const card = el.closest(".add-med-card");
+      if (!card) return;
+      const mrp = card.querySelector(".add-mrp").value;
+      const stripSize = card.querySelector(".add-strip-size").value;
+      const unit = calculateUnitSalePrice(mrp, stripSize);
+      card.querySelector(".add-unit-price").value = unit > 0 ? unit.toFixed(2) : "0.00";
     }
 
     function addMedicineEntryCard() {
@@ -2717,8 +2801,18 @@
         </div>
 
         <div class="vertical-field-row">
-          <label>MRP (₹):</label>
-          <input type="number" step="0.01" class="form-control add-mrp" placeholder="0.00" />
+          <label>Size of Strip (Units):</label>
+          <input type="number" class="form-control add-strip-size" value="10" min="1" oninput="updateAddCardUnitPrice(this)" />
+        </div>
+
+        <div class="vertical-field-row">
+          <label>MRP of Strip (₹):</label>
+          <input type="number" step="0.01" class="form-control add-mrp" placeholder="0.00" oninput="updateAddCardUnitPrice(this)" />
+        </div>
+
+        <div class="vertical-field-row">
+          <label>Unit Sale Price (₹):</label>
+          <input type="text" class="form-control unit-price-highlight add-unit-price" readonly placeholder="0.00" />
         </div>
 
         <div class="vertical-field-row" style="margin-bottom: 0;">
@@ -2771,13 +2865,15 @@
         const schedule = card.querySelector(".add-sch").value;
         const mfg = card.querySelector(".add-mfg").value;
         const exp = card.querySelector(".add-exp").value;
+        const stripSize = parseFloat(card.querySelector(".add-strip-size").value) || 1;
         const mrp = parseFloat(card.querySelector(".add-mrp").value) || 0;
+        const unitPrice = calculateUnitSalePrice(mrp, stripSize);
         const qty = parseInt(card.querySelector(".add-qty").value, 10) || 0;
 
         if (name) {
           appData.inventory.push({
             id: "med_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-            name, type, batch, schedule, mfg, exp, mrp, qty
+            name, type, batch, schedule, mfg, exp, stripSize, mrp, unitPrice, qty
           });
           addedCount++;
         }
@@ -2804,7 +2900,7 @@
 
       const tbody = document.getElementById("delete-med-tbody");
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">No medicines available.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:20px; color:var(--text-muted);">No medicines available.</td></tr>`;
         return;
       }
 
@@ -2817,6 +2913,7 @@
           <td>${escapeHtml(m.schedule)}</td>
           <td>${formatMonthYearDisplay(m.mfg)}</td>
           <td>${formatMonthYearDisplay(m.exp)}</td>
+          <td>${parseFloat(m.stripSize) > 0 ? m.stripSize : 1}</td>
           <td>₹${Number(m.mrp).toFixed(2)}</td>
           <td>${m.qty}</td>
         </tr>
@@ -2971,7 +3068,10 @@
     // --- BILLING ---
     function updateInventoryDatalist() {
       const dl = document.getElementById("inventory-datalist");
-      dl.innerHTML = appData.inventory.map(m => `<option value="${escapeHtml(m.name)}">Batch: ${escapeHtml(m.batch)} | Stock: ${m.qty} | ₹${m.mrp}</option>`).join("");
+      dl.innerHTML = appData.inventory.map(m => {
+        const unit = calculateUnitSalePrice(m.mrp, m.stripSize || 1);
+        return `<option value="${escapeHtml(m.name)}">Batch: ${escapeHtml(m.batch)} | Stock: ${m.qty} | Strip ₹${m.mrp} (Unit ₹${unit.toFixed(2)})</option>`;
+      }).join("");
     }
 
     function initBillRows() {
@@ -3124,454 +3224,4 @@
       document.getElementById("editing-bill-banner").classList.add("hidden");
       document.getElementById("bill-form-heading").textContent = "Bill > Make a New Bill (Original Copy)";
       document.getElementById("btn-save-bill").textContent = "Save Bill";
-      document.getElementById("btn-save-print-bill").textContent = "Save & Print Cash Bill";
-      resetNewBillForm();
-    }
-
-    function resetNewBillForm() {
-      editingBillId = null;
-      localStorage.removeItem(DRAFT_BILL_KEY);
-      document.getElementById("editing-bill-banner").classList.add("hidden");
-      document.getElementById("bill-form-heading").textContent = "Bill > Make a New Bill (Original Copy)";
-      document.getElementById("btn-save-bill").textContent = "Save Bill";
-      document.getElementById("btn-save-print-bill").textContent = "Save & Print Cash Bill";
-      document.getElementById("bill-patient").value = "";
-      document.getElementById("bill-doctor").value = "";
-      initBillRows();
-    }
-
-    function saveCurrentBill(shouldPrint) {
-      const rawBillNo = document.getElementById("bill-number").value.trim();
-      const numericInput = parseInt(rawBillNo, 10);
-      const billNo = !isNaN(numericInput) ? formatBillNo(numericInput) : (rawBillNo || formatBillNo(appData.nextBillNo));
-
-      const date = document.getElementById("bill-date").value || new Date().toISOString().split("T")[0];
-      const patient = document.getElementById("bill-patient").value.trim() || "Walk-in Patient";
-      const doctor = document.getElementById("bill-doctor").value.trim() || "Self";
-
-      const items = collectBillRowsFromForm().filter(i => i.particulars);
-
-      if (items.length === 0) {
-        alert("Please add at least one medicine under PARTICULARS before saving the bill.");
-        return;
-      }
-
-      const totalRs = document.getElementById("bill-total-rs").textContent;
-      const totalPs = document.getElementById("bill-total-ps").textContent;
-
-      if (editingBillId) {
-        const existingIndex = appData.bills.findIndex(b => b.id === editingBillId);
-        if (existingIndex !== -1) {
-          const oldBill = appData.bills[existingIndex];
-          oldBill.items.forEach(oldItem => {
-            const med = appData.inventory.find(m => m.name.toLowerCase() === oldItem.particulars.toLowerCase());
-            if (med && oldItem.qty > 0) med.qty += oldItem.qty;
-          });
-          items.forEach(newItem => {
-            const med = appData.inventory.find(m => m.name.toLowerCase() === newItem.particulars.toLowerCase());
-            if (med && newItem.qty > 0) med.qty = Math.max(0, med.qty - newItem.qty);
-          });
-
-          appData.bills[existingIndex] = {
-            ...oldBill,
-            billNo,
-            date,
-            patient,
-            doctor,
-            items,
-            totalDisplay: totalRs + "." + totalPs
-          };
-        }
-        saveData();
-        if (shouldPrint) {
-          window.print();
-        }
-        cancelBillEdit();
-      } else {
-        items.forEach(item => {
-          const med = appData.inventory.find(m => m.name.toLowerCase() === item.particulars.toLowerCase());
-          if (med && item.qty > 0) {
-            med.qty = Math.max(0, med.qty - item.qty);
-          }
-        });
-
-        const billRecord = {
-          id: "bill_" + Date.now(),
-          billNo,
-          date,
-          patient,
-          doctor,
-          items,
-          totalDisplay: totalRs + "." + totalPs
-        };
-
-        appData.bills.unshift(billRecord);
-        if (!isNaN(numericInput)) {
-          appData.nextBillNo = numericInput + 1;
-        } else {
-          appData.nextBillNo = (parseInt(appData.nextBillNo, 10) || 1) + 1;
-        }
-        saveData();
-
-        if (shouldPrint) {
-          window.print();
-        }
-        resetNewBillForm();
-      }
-    }
-
-    function renderAllBillsTable() {
-      const q = (document.getElementById("search-all-bills").value || "").toLowerCase();
-      const filtered = appData.bills.filter(b =>
-        b.billNo.toLowerCase().includes(q) || b.patient.toLowerCase().includes(q) || b.doctor.toLowerCase().includes(q)
-      );
-
-      const tbody = document.getElementById("all-bills-tbody");
-      if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-muted);">No saved bills found.</td></tr>`;
-        updateAllBillsActionVisibility();
-        return;
-      }
-
-      tbody.innerHTML = filtered.map(b => {
-        const schedules = [...new Set(b.items.map(i => i.schedule).filter(Boolean))].join(", ") || "-";
-        return `
-          <tr>
-            <td style="text-align:center;"><input type="checkbox" class="bill-row-check" value="${b.id}" onchange="updateAllBillsActionVisibility()" /></td>
-            <td><strong style="color:#dc2626;">${escapeHtml(b.billNo)}</strong></td>
-            <td>${formatDateDisplay(b.date)}</td>
-            <td><strong>${escapeHtml(b.patient)}</strong></td>
-            <td>${escapeHtml(b.doctor)}</td>
-            <td><span class="badge badge-blue">${escapeHtml(schedules)}</span></td>
-            <td><strong>₹${escapeHtml(b.totalDisplay)}</strong></td>
-            <td style="display:flex; gap:6px;">
-              <button class="btn btn-teal btn-sm" onclick="editSavedBill('${b.id}')">&#9998; Edit</button>
-              <button class="btn btn-outline btn-sm" onclick="printSavedBill('${b.id}')">Print</button>
-            </td>
-          </tr>
-        `;
-      }).join("");
-      updateAllBillsActionVisibility();
-    }
-
-    function toggleAllBillsCheckboxes(checked) {
-      document.querySelectorAll(".bill-row-check").forEach(cb => cb.checked = checked);
-      updateAllBillsActionVisibility();
-    }
-
-    function updateAllBillsActionVisibility() {
-      const count = document.querySelectorAll(".bill-row-check:checked").length;
-      const box = document.getElementById("all-bills-bulk-actions");
-      if (count > 0) {
-        box.classList.remove("hidden");
-      } else {
-        box.classList.add("hidden");
-      }
-    }
-
-    function deleteCheckedBills() {
-      const ids = Array.from(document.querySelectorAll(".bill-row-check:checked")).map(cb => cb.value);
-      if (ids.length === 0) return;
-      if (!confirm("Delete " + ids.length + " selected bill(s)?")) return;
-
-      appData.bills = appData.bills.filter(b => !ids.includes(b.id));
-      appData.copiedH1BillIds = appData.copiedH1BillIds.filter(id => !ids.includes(id));
-      saveData();
-      document.getElementById("bills-select-all").checked = false;
-      renderAllBillsTable();
-    }
-
-    function copyCheckedBillsToH1() {
-      const ids = Array.from(document.querySelectorAll(".bill-row-check:checked")).map(cb => cb.value);
-      if (ids.length === 0) return;
-
-      ids.forEach(id => {
-        if (!appData.copiedH1BillIds.includes(id)) {
-          appData.copiedH1BillIds.push(id);
-        }
-      });
-      saveData();
-      document.querySelectorAll(".bill-row-check").forEach(cb => cb.checked = false);
-      document.getElementById("bills-select-all").checked = false;
-      updateAllBillsActionVisibility();
-    }
-
-    function renderH1BillsTable() {
-      const q = (document.getElementById("search-h1-bills").value || "").toLowerCase();
-
-      const h1Bills = appData.bills.filter(b => {
-        const hasH1Item = b.items.some(i => (i.schedule || "").toUpperCase().includes("H1"));
-        const isCopied = appData.copiedH1BillIds.includes(b.id);
-        const matchQ = b.billNo.toLowerCase().includes(q) || b.patient.toLowerCase().includes(q) || b.doctor.toLowerCase().includes(q);
-        return (hasH1Item || isCopied) && matchQ;
-      });
-
-      const tbody = document.getElementById("h1-bills-tbody");
-      if (h1Bills.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:20px; color:var(--text-muted);">No Scheduled H1 Bills recorded yet.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = h1Bills.map(b => {
-        const hasH1Item = b.items.some(i => (i.schedule || "").toUpperCase().includes("H1"));
-        const medNames = b.items.map(i => i.particulars).join(", ");
-        const batches = b.items.map(i => i.batch || "-").join(", ");
-        const qtys = b.items.map(i => i.qty).join(", ");
-        const badge = hasH1Item
-          ? `<span class="badge badge-green">Schedule H1</span>`
-          : `<span class="badge badge-amber">Copied from All Bills</span>`;
-
-        return `
-          <tr>
-            <td><strong style="color:#dc2626;">${escapeHtml(b.billNo)}</strong></td>
-            <td>${formatDateDisplay(b.date)}</td>
-            <td><strong>${escapeHtml(b.patient)}</strong></td>
-            <td>${escapeHtml(b.doctor)}</td>
-            <td>${escapeHtml(medNames)}</td>
-            <td>${escapeHtml(batches)}</td>
-            <td>${escapeHtml(qtys)}</td>
-            <td><strong>₹${escapeHtml(b.totalDisplay)}</strong></td>
-            <td>${badge}</td>
-            <td style="display:flex; gap:6px;">
-              <button class="btn btn-teal btn-sm" onclick="editSavedBill('${b.id}')">&#9998; Edit</button>
-              <button class="btn btn-outline btn-sm" onclick="printSavedBill('${b.id}')">Print</button>
-            </td>
-          </tr>
-        `;
-      }).join("");
-    }
-
-    function populateBillForm(b) {
-      document.getElementById("bill-number").value = b.billNo;
-      document.getElementById("bill-date").value = b.date;
-      document.getElementById("bill-patient").value = b.patient;
-      document.getElementById("bill-doctor").value = b.doctor;
-
-      const tbody = document.getElementById("bill-items-tbody");
-      tbody.innerHTML = "";
-      b.items.forEach(item => {
-        addBillItemRow();
-        const row = tbody.lastElementChild;
-        row.querySelector(".b-part").value = item.particulars;
-        row.querySelector(".b-qty").value = item.qty;
-        row.querySelector(".b-batch").value = item.batch;
-        row.querySelector(".b-sch").value = item.schedule;
-        row.querySelector(".b-mfg").value = toYearMonth(item.mfg);
-        row.querySelector(".b-exp").value = toYearMonth(item.exp);
-        row.querySelector(".b-rs").value = item.rs;
-        row.querySelector(".b-ps").value = String(item.ps).padStart(2, "0");
-      });
-      recalculateBillTotal();
-    }
-
-    function editSavedBill(billId) {
-      const b = appData.bills.find(x => x.id === billId);
-      if (!b) return;
-      editingBillId = b.id;
-      switchBillSub("new-bill");
-      populateBillForm(b);
-      document.getElementById("editing-bill-banner").classList.remove("hidden");
-      document.getElementById("editing-bill-no-label").textContent = b.billNo;
-      document.getElementById("bill-form-heading").textContent = "Bill > Editing Saved Bill #" + b.billNo;
-      document.getElementById("btn-save-bill").textContent = "Update Saved Bill";
-      document.getElementById("btn-save-print-bill").textContent = "Update & Print Bill";
-    }
-
-    function printSavedBill(billId) {
-      const b = appData.bills.find(x => x.id === billId);
-      if (!b) return;
-      editSavedBill(billId);
-      setTimeout(() => window.print(), 150);
-    }
-
-    // --- SETTINGS MODAL ---
-    function openSettingsModal(tab) {
-      const cfg = getCloudConfig();
-      document.getElementById("cloud-db-url").value = cfg.dbUrl;
-      document.getElementById("cloud-store-id").value = cfg.storeId;
-      document.getElementById("new-username").value = appData.credentials.username;
-      renderEditableTags();
-      switchSettingsTab(tab || "cloud");
-      openModal("settings-modal");
-    }
-
-    function switchSettingsTab(tab) {
-      document.querySelectorAll(".settings-tab-btn").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.stab === tab);
-      });
-      document.querySelectorAll(".settings-panel").forEach(p => p.classList.add("hidden"));
-      document.getElementById("stab-" + tab).classList.remove("hidden");
-    }
-
-    async function saveCloudConfig() {
-      const dbUrl = document.getElementById("cloud-db-url").value.trim().replace(/\/+$/, "");
-      const storeId = document.getElementById("cloud-store-id").value.trim() || DEFAULT_STORE_ID;
-      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ dbUrl, storeId }));
-
-      const statusEl = document.getElementById("cloud-config-status");
-      if (!dbUrl) {
-        statusEl.textContent = "Cloud URL cleared. Operating in local auto-save mode.";
-        setAutoSaveStatus("saved", "&#10003; Auto-Saved Locally");
-        return;
-      }
-
-      statusEl.textContent = "Connecting and syncing data to cloud...";
-      await pushToCloud();
-      statusEl.textContent = "Connected! Your data will now auto-save and reflect on every device using this URL & Store ID.";
-    }
-
-    function renderEditableTags() {
-      document.getElementById("cat-tag-list").innerHTML = appData.medicineTypes.map((c, idx) => `
-        <span class="tag-chip">${escapeHtml(c)} <button title="Remove" onclick="removeMedicineType(${idx})">&times;</button></span>
-      `).join("");
-
-      document.getElementById("sch-tag-list").innerHTML = appData.schedules.map((s, idx) => `
-        <span class="tag-chip">${escapeHtml(s)} <button title="Remove" onclick="removeScheduleType(${idx})">&times;</button></span>
-      `).join("");
-    }
-
-    function addMedicineType() {
-      const val = document.getElementById("new-cat-input").value.trim();
-      if (!val) return;
-      if (!appData.medicineTypes.includes(val)) {
-        appData.medicineTypes.push(val);
-        saveData();
-        renderEditableTags();
-        renderStockSection();
-      }
-      document.getElementById("new-cat-input").value = "";
-    }
-
-    function removeMedicineType(idx) {
-      if (appData.medicineTypes.length <= 1) {
-        alert("At least one medicine type must remain.");
-        return;
-      }
-      appData.medicineTypes.splice(idx, 1);
-      saveData();
-      renderEditableTags();
-      renderStockSection();
-    }
-
-    function addScheduleType() {
-      const val = document.getElementById("new-sch-input").value.trim();
-      if (!val) return;
-      if (!appData.schedules.includes(val)) {
-        appData.schedules.push(val);
-        saveData();
-        renderEditableTags();
-      }
-      document.getElementById("new-sch-input").value = "";
-    }
-
-    function removeScheduleType(idx) {
-      if (appData.schedules.length <= 1) {
-        alert("At least one schedule must remain.");
-        return;
-      }
-      appData.schedules.splice(idx, 1);
-      saveData();
-      renderEditableTags();
-    }
-
-    // --- CALCULATOR LOGIC ---
-    let calcExpr = "";
-    function calcAppend(val) {
-      calcExpr += val;
-      document.getElementById("calc-screen").value = calcExpr;
-    }
-    function calcClear() {
-      calcExpr = "";
-      document.getElementById("calc-screen").value = "0";
-    }
-    function calcBackspace() {
-      calcExpr = calcExpr.slice(0, -1);
-      document.getElementById("calc-screen").value = calcExpr || "0";
-    }
-    function calcEvaluate() {
-      try {
-        if (/^[0-9+\-*/.() ]+$/.test(calcExpr)) {
-          const res = Function('"use strict";return (' + calcExpr + ')')();
-          calcExpr = String(Number(res.toFixed(2)));
-          document.getElementById("calc-screen").value = calcExpr;
-        }
-      } catch (e) {
-        document.getElementById("calc-screen").value = "Error";
-        calcExpr = "";
-      }
-    }
-
-    // --- BACKUP & CREDENTIALS ---
-    function exportBackup() {
-      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "Pharmacy_Software_Backup_" + new Date().toISOString().split("T")[0] + ".json";
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function importBackup(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        try {
-          const parsed = JSON.parse(e.target.result);
-          if (parsed && Array.isArray(parsed.inventory)) {
-            appData = mergeWithDefaults(parsed);
-            saveData();
-            refreshAllOpenViews();
-            alert("Backup restored and auto-saved to Cloud!");
-            closeModal("settings-modal");
-            switchMainTab("home");
-          } else {
-            alert("Invalid backup file.");
-          }
-        } catch (err) {
-          alert("Could not read backup file.");
-        }
-      };
-      reader.readAsText(file);
-    }
-
-    function updateCredentials() {
-      const u = document.getElementById("new-username").value.trim();
-      const p = document.getElementById("new-password").value;
-      if (!u || !p) {
-        alert("Please enter both username and password.");
-        return;
-      }
-      appData.credentials = { username: u, password: p };
-      saveData();
-      document.getElementById("display-username").textContent = u;
-      alert("Login username and password updated and synced to Cloud!");
-      closeModal("settings-modal");
-    }
-
-    // --- MODALS & HELPERS ---
-    function openModal(id) {
-      document.getElementById(id).style.display = "flex";
-    }
-
-    function closeModal(id) {
-      document.getElementById(id).style.display = "none";
-    }
-
-    function formatDateDisplay(dateStr) {
-      if (!dateStr) return "-";
-      const parts = dateStr.split("-");
-      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-      if (parts.length === 2) return `${parts[1]}/${parts[0]}`;
-      return dateStr;
-    }
-
-    function escapeHtml(str) {
-      return String(str || "").replace(/[&<>"']/g, m => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[m]));
-    }
-  </script>
-</body>
-</html>
+      document.getElementById("btn-save-print-bill").textContent = "Save &
