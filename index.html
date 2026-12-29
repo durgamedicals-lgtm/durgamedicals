@@ -3224,4 +3224,454 @@
       document.getElementById("editing-bill-banner").classList.add("hidden");
       document.getElementById("bill-form-heading").textContent = "Bill > Make a New Bill (Original Copy)";
       document.getElementById("btn-save-bill").textContent = "Save Bill";
-      document.getElementById("btn-save-print-bill").textContent = "Save &
+      document.getElementById("btn-save-print-bill").textContent = "Save & Print Cash Bill";
+      resetNewBillForm();
+    }
+
+    function resetNewBillForm() {
+      editingBillId = null;
+      localStorage.removeItem(DRAFT_BILL_KEY);
+      document.getElementById("editing-bill-banner").classList.add("hidden");
+      document.getElementById("bill-form-heading").textContent = "Bill > Make a New Bill (Original Copy)";
+      document.getElementById("btn-save-bill").textContent = "Save Bill";
+      document.getElementById("btn-save-print-bill").textContent = "Save & Print Cash Bill";
+      document.getElementById("bill-patient").value = "";
+      document.getElementById("bill-doctor").value = "";
+      initBillRows();
+    }
+
+    function saveCurrentBill(shouldPrint) {
+      const rawBillNo = document.getElementById("bill-number").value.trim();
+      const numericInput = parseInt(rawBillNo, 10);
+      const billNo = !isNaN(numericInput) ? formatBillNo(numericInput) : (rawBillNo || formatBillNo(appData.nextBillNo));
+
+      const date = document.getElementById("bill-date").value || new Date().toISOString().split("T")[0];
+      const patient = document.getElementById("bill-patient").value.trim() || "Walk-in Patient";
+      const doctor = document.getElementById("bill-doctor").value.trim() || "Self";
+
+      const items = collectBillRowsFromForm().filter(i => i.particulars);
+
+      if (items.length === 0) {
+        alert("Please add at least one medicine under PARTICULARS before saving the bill.");
+        return;
+      }
+
+      const totalRs = document.getElementById("bill-total-rs").textContent;
+      const totalPs = document.getElementById("bill-total-ps").textContent;
+
+      if (editingBillId) {
+        const existingIndex = appData.bills.findIndex(b => b.id === editingBillId);
+        if (existingIndex !== -1) {
+          const oldBill = appData.bills[existingIndex];
+          oldBill.items.forEach(oldItem => {
+            const med = appData.inventory.find(m => m.name.toLowerCase() === oldItem.particulars.toLowerCase());
+            if (med && oldItem.qty > 0) med.qty += oldItem.qty;
+          });
+          items.forEach(newItem => {
+            const med = appData.inventory.find(m => m.name.toLowerCase() === newItem.particulars.toLowerCase());
+            if (med && newItem.qty > 0) med.qty = Math.max(0, med.qty - newItem.qty);
+          });
+
+          appData.bills[existingIndex] = {
+            ...oldBill,
+            billNo,
+            date,
+            patient,
+            doctor,
+            items,
+            totalDisplay: totalRs + "." + totalPs
+          };
+        }
+        saveData();
+        if (shouldPrint) {
+          window.print();
+        }
+        cancelBillEdit();
+      } else {
+        items.forEach(item => {
+          const med = appData.inventory.find(m => m.name.toLowerCase() === item.particulars.toLowerCase());
+          if (med && item.qty > 0) {
+            med.qty = Math.max(0, med.qty - item.qty);
+          }
+        });
+
+        const billRecord = {
+          id: "bill_" + Date.now(),
+          billNo,
+          date,
+          patient,
+          doctor,
+          items,
+          totalDisplay: totalRs + "." + totalPs
+        };
+
+        appData.bills.unshift(billRecord);
+        if (!isNaN(numericInput)) {
+          appData.nextBillNo = numericInput + 1;
+        } else {
+          appData.nextBillNo = (parseInt(appData.nextBillNo, 10) || 1) + 1;
+        }
+        saveData();
+
+        if (shouldPrint) {
+          window.print();
+        }
+        resetNewBillForm();
+      }
+    }
+
+    function renderAllBillsTable() {
+      const q = (document.getElementById("search-all-bills").value || "").toLowerCase();
+      const filtered = appData.bills.filter(b =>
+        b.billNo.toLowerCase().includes(q) || b.patient.toLowerCase().includes(q) || b.doctor.toLowerCase().includes(q)
+      );
+
+      const tbody = document.getElementById("all-bills-tbody");
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-muted);">No saved bills found.</td></tr>`;
+        updateAllBillsActionVisibility();
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(b => {
+        const schedules = [...new Set(b.items.map(i => i.schedule).filter(Boolean))].join(", ") || "-";
+        return `
+          <tr>
+            <td style="text-align:center;"><input type="checkbox" class="bill-row-check" value="${b.id}" onchange="updateAllBillsActionVisibility()" /></td>
+            <td><strong style="color:#dc2626;">${escapeHtml(b.billNo)}</strong></td>
+            <td>${formatDateDisplay(b.date)}</td>
+            <td><strong>${escapeHtml(b.patient)}</strong></td>
+            <td>${escapeHtml(b.doctor)}</td>
+            <td><span class="badge badge-blue">${escapeHtml(schedules)}</span></td>
+            <td><strong>₹${escapeHtml(b.totalDisplay)}</strong></td>
+            <td style="display:flex; gap:6px;">
+              <button class="btn btn-teal btn-sm" onclick="editSavedBill('${b.id}')">&#9998; Edit</button>
+              <button class="btn btn-outline btn-sm" onclick="printSavedBill('${b.id}')">Print</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+      updateAllBillsActionVisibility();
+    }
+
+    function toggleAllBillsCheckboxes(checked) {
+      document.querySelectorAll(".bill-row-check").forEach(cb => cb.checked = checked);
+      updateAllBillsActionVisibility();
+    }
+
+    function updateAllBillsActionVisibility() {
+      const count = document.querySelectorAll(".bill-row-check:checked").length;
+      const box = document.getElementById("all-bills-bulk-actions");
+      if (count > 0) {
+        box.classList.remove("hidden");
+      } else {
+        box.classList.add("hidden");
+      }
+    }
+
+    function deleteCheckedBills() {
+      const ids = Array.from(document.querySelectorAll(".bill-row-check:checked")).map(cb => cb.value);
+      if (ids.length === 0) return;
+      if (!confirm("Delete " + ids.length + " selected bill(s)?")) return;
+
+      appData.bills = appData.bills.filter(b => !ids.includes(b.id));
+      appData.copiedH1BillIds = appData.copiedH1BillIds.filter(id => !ids.includes(id));
+      saveData();
+      document.getElementById("bills-select-all").checked = false;
+      renderAllBillsTable();
+    }
+
+    function copyCheckedBillsToH1() {
+      const ids = Array.from(document.querySelectorAll(".bill-row-check:checked")).map(cb => cb.value);
+      if (ids.length === 0) return;
+
+      ids.forEach(id => {
+        if (!appData.copiedH1BillIds.includes(id)) {
+          appData.copiedH1BillIds.push(id);
+        }
+      });
+      saveData();
+      document.querySelectorAll(".bill-row-check").forEach(cb => cb.checked = false);
+      document.getElementById("bills-select-all").checked = false;
+      updateAllBillsActionVisibility();
+    }
+
+    function renderH1BillsTable() {
+      const q = (document.getElementById("search-h1-bills").value || "").toLowerCase();
+
+      const h1Bills = appData.bills.filter(b => {
+        const hasH1Item = b.items.some(i => (i.schedule || "").toUpperCase().includes("H1"));
+        const isCopied = appData.copiedH1BillIds.includes(b.id);
+        const matchQ = b.billNo.toLowerCase().includes(q) || b.patient.toLowerCase().includes(q) || b.doctor.toLowerCase().includes(q);
+        return (hasH1Item || isCopied) && matchQ;
+      });
+
+      const tbody = document.getElementById("h1-bills-tbody");
+      if (h1Bills.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:20px; color:var(--text-muted);">No Scheduled H1 Bills recorded yet.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = h1Bills.map(b => {
+        const hasH1Item = b.items.some(i => (i.schedule || "").toUpperCase().includes("H1"));
+        const medNames = b.items.map(i => i.particulars).join(", ");
+        const batches = b.items.map(i => i.batch || "-").join(", ");
+        const qtys = b.items.map(i => i.qty).join(", ");
+        const badge = hasH1Item
+          ? `<span class="badge badge-green">Schedule H1</span>`
+          : `<span class="badge badge-amber">Copied from All Bills</span>`;
+
+        return `
+          <tr>
+            <td><strong style="color:#dc2626;">${escapeHtml(b.billNo)}</strong></td>
+            <td>${formatDateDisplay(b.date)}</td>
+            <td><strong>${escapeHtml(b.patient)}</strong></td>
+            <td>${escapeHtml(b.doctor)}</td>
+            <td>${escapeHtml(medNames)}</td>
+            <td>${escapeHtml(batches)}</td>
+            <td>${escapeHtml(qtys)}</td>
+            <td><strong>₹${escapeHtml(b.totalDisplay)}</strong></td>
+            <td>${badge}</td>
+            <td style="display:flex; gap:6px;">
+              <button class="btn btn-teal btn-sm" onclick="editSavedBill('${b.id}')">&#9998; Edit</button>
+              <button class="btn btn-outline btn-sm" onclick="printSavedBill('${b.id}')">Print</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function populateBillForm(b) {
+      document.getElementById("bill-number").value = b.billNo;
+      document.getElementById("bill-date").value = b.date;
+      document.getElementById("bill-patient").value = b.patient;
+      document.getElementById("bill-doctor").value = b.doctor;
+
+      const tbody = document.getElementById("bill-items-tbody");
+      tbody.innerHTML = "";
+      b.items.forEach(item => {
+        addBillItemRow();
+        const row = tbody.lastElementChild;
+        row.querySelector(".b-part").value = item.particulars;
+        row.querySelector(".b-qty").value = item.qty;
+        row.querySelector(".b-batch").value = item.batch;
+        row.querySelector(".b-sch").value = item.schedule;
+        row.querySelector(".b-mfg").value = toYearMonth(item.mfg);
+        row.querySelector(".b-exp").value = toYearMonth(item.exp);
+        row.querySelector(".b-rs").value = item.rs;
+        row.querySelector(".b-ps").value = String(item.ps).padStart(2, "0");
+      });
+      recalculateBillTotal();
+    }
+
+    function editSavedBill(billId) {
+      const b = appData.bills.find(x => x.id === billId);
+      if (!b) return;
+      editingBillId = b.id;
+      switchBillSub("new-bill");
+      populateBillForm(b);
+      document.getElementById("editing-bill-banner").classList.remove("hidden");
+      document.getElementById("editing-bill-no-label").textContent = b.billNo;
+      document.getElementById("bill-form-heading").textContent = "Bill > Editing Saved Bill #" + b.billNo;
+      document.getElementById("btn-save-bill").textContent = "Update Saved Bill";
+      document.getElementById("btn-save-print-bill").textContent = "Update & Print Bill";
+    }
+
+    function printSavedBill(billId) {
+      const b = appData.bills.find(x => x.id === billId);
+      if (!b) return;
+      editSavedBill(billId);
+      setTimeout(() => window.print(), 150);
+    }
+
+    // --- SETTINGS MODAL ---
+    function openSettingsModal(tab) {
+      const cfg = getCloudConfig();
+      document.getElementById("cloud-db-url").value = cfg.dbUrl;
+      document.getElementById("cloud-store-id").value = cfg.storeId;
+      document.getElementById("new-username").value = appData.credentials.username;
+      renderEditableTags();
+      switchSettingsTab(tab || "cloud");
+      openModal("settings-modal");
+    }
+
+    function switchSettingsTab(tab) {
+      document.querySelectorAll(".settings-tab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.stab === tab);
+      });
+      document.querySelectorAll(".settings-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById("stab-" + tab).classList.remove("hidden");
+    }
+
+    async function saveCloudConfig() {
+      const dbUrl = document.getElementById("cloud-db-url").value.trim().replace(/\/+$/, "");
+      const storeId = document.getElementById("cloud-store-id").value.trim() || DEFAULT_STORE_ID;
+      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ dbUrl, storeId }));
+
+      const statusEl = document.getElementById("cloud-config-status");
+      if (!dbUrl) {
+        statusEl.textContent = "Cloud URL cleared. Operating in local auto-save mode.";
+        setAutoSaveStatus("saved", "&#10003; Auto-Saved Locally");
+        return;
+      }
+
+      statusEl.textContent = "Connecting and syncing data to cloud...";
+      await pushToCloud();
+      statusEl.textContent = "Connected! Your data will now auto-save and reflect on every device using this URL & Store ID.";
+    }
+
+    function renderEditableTags() {
+      document.getElementById("cat-tag-list").innerHTML = appData.medicineTypes.map((c, idx) => `
+        <span class="tag-chip">${escapeHtml(c)} <button title="Remove" onclick="removeMedicineType(${idx})">&times;</button></span>
+      `).join("");
+
+      document.getElementById("sch-tag-list").innerHTML = appData.schedules.map((s, idx) => `
+        <span class="tag-chip">${escapeHtml(s)} <button title="Remove" onclick="removeScheduleType(${idx})">&times;</button></span>
+      `).join("");
+    }
+
+    function addMedicineType() {
+      const val = document.getElementById("new-cat-input").value.trim();
+      if (!val) return;
+      if (!appData.medicineTypes.includes(val)) {
+        appData.medicineTypes.push(val);
+        saveData();
+        renderEditableTags();
+        renderStockSection();
+      }
+      document.getElementById("new-cat-input").value = "";
+    }
+
+    function removeMedicineType(idx) {
+      if (appData.medicineTypes.length <= 1) {
+        alert("At least one medicine type must remain.");
+        return;
+      }
+      appData.medicineTypes.splice(idx, 1);
+      saveData();
+      renderEditableTags();
+      renderStockSection();
+    }
+
+    function addScheduleType() {
+      const val = document.getElementById("new-sch-input").value.trim();
+      if (!val) return;
+      if (!appData.schedules.includes(val)) {
+        appData.schedules.push(val);
+        saveData();
+        renderEditableTags();
+      }
+      document.getElementById("new-sch-input").value = "";
+    }
+
+    function removeScheduleType(idx) {
+      if (appData.schedules.length <= 1) {
+        alert("At least one schedule must remain.");
+        return;
+      }
+      appData.schedules.splice(idx, 1);
+      saveData();
+      renderEditableTags();
+    }
+
+    // --- CALCULATOR LOGIC ---
+    let calcExpr = "";
+    function calcAppend(val) {
+      calcExpr += val;
+      document.getElementById("calc-screen").value = calcExpr;
+    }
+    function calcClear() {
+      calcExpr = "";
+      document.getElementById("calc-screen").value = "0";
+    }
+    function calcBackspace() {
+      calcExpr = calcExpr.slice(0, -1);
+      document.getElementById("calc-screen").value = calcExpr || "0";
+    }
+    function calcEvaluate() {
+      try {
+        if (/^[0-9+\-*/.() ]+$/.test(calcExpr)) {
+          const res = Function('"use strict";return (' + calcExpr + ')')();
+          calcExpr = String(Number(res.toFixed(2)));
+          document.getElementById("calc-screen").value = calcExpr;
+        }
+      } catch (e) {
+        document.getElementById("calc-screen").value = "Error";
+        calcExpr = "";
+      }
+    }
+
+    // --- BACKUP & CREDENTIALS ---
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Pharmacy_Software_Backup_" + new Date().toISOString().split("T")[0] + ".json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && Array.isArray(parsed.inventory)) {
+            appData = mergeWithDefaults(parsed);
+            saveData();
+            refreshAllOpenViews();
+            alert("Backup restored and auto-saved to Cloud!");
+            closeModal("settings-modal");
+            switchMainTab("home");
+          } else {
+            alert("Invalid backup file.");
+          }
+        } catch (err) {
+          alert("Could not read backup file.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function updateCredentials() {
+      const u = document.getElementById("new-username").value.trim();
+      const p = document.getElementById("new-password").value;
+      if (!u || !p) {
+        alert("Please enter both username and password.");
+        return;
+      }
+      appData.credentials = { username: u, password: p };
+      saveData();
+      document.getElementById("display-username").textContent = u;
+      alert("Login username and password updated and synced to Cloud!");
+      closeModal("settings-modal");
+    }
+
+    // --- MODALS & HELPERS ---
+    function openModal(id) {
+      document.getElementById(id).style.display = "flex";
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).style.display = "none";
+    }
+
+    function formatDateDisplay(dateStr) {
+      if (!dateStr) return "-";
+      const parts = dateStr.split("-");
+      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      if (parts.length === 2) return `${parts[1]}/${parts[0]}`;
+      return dateStr;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+  </script>
+</body>
+</html>
