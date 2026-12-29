@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pharmacy Website - Pharmacy Software</title>
+  <!-- On-device OCR library (Tesseract.js) for reading medicine photos -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --primary-navy: #0f2c59;
@@ -174,6 +176,12 @@
     .form-control:focus {
       border-color: var(--primary-teal);
       box-shadow: 0 0 0 3px rgba(13, 115, 119, 0.12);
+    }
+
+    .form-control:disabled {
+      background: #f1f5f9;
+      color: var(--text-dark);
+      cursor: not-allowed;
     }
 
     .uppercase-input {
@@ -383,7 +391,7 @@
       margin-bottom: 16px;
     }
 
-    /* HOME DASHBOARD (ACCOUNT -> INVENTORY -> BILL) */
+    /* HOME DASHBOARD */
     .home-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -469,6 +477,85 @@
     .quick-box span {
       font-size: 0.76rem;
       color: var(--text-muted);
+    }
+
+    /* CAMERA SCAN BANNER IN ADD MEDICINE */
+    .camera-scan-box {
+      max-width: 720px;
+      margin: 0 auto 18px auto;
+      background: #f0fdfa;
+      border: 2px dashed var(--primary-teal);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .camera-scan-box h4 {
+      color: var(--primary-navy);
+      font-size: 0.98rem;
+      margin-bottom: 3px;
+    }
+
+    .camera-scan-box p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .ocr-progress-wrap {
+      max-width: 720px;
+      margin: 0 auto 16px auto;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .ocr-bar-bg {
+      width: 100%;
+      height: 8px;
+      background: #fde68a;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .ocr-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #d97706;
+      transition: width 0.2s;
+    }
+
+    .ocr-preview-img {
+      width: 100%;
+      max-height: 200px;
+      object-fit: contain;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: #f8fafc;
+      margin-bottom: 12px;
+    }
+
+    .ocr-raw-text {
+      width: 100%;
+      font-size: 0.78rem;
+      font-family: monospace;
+      background: #f8fafc;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      padding: 8px;
+      max-height: 90px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      color: #334155;
+      margin-bottom: 12px;
     }
 
     /* ADD MEDICINE VERTICAL ROW FORM */
@@ -953,19 +1040,15 @@
         <svg viewBox="0 0 24 24"><path d="M19 10h-5V5a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v5H5a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h5v5a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-5h5a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1z"/></svg>
       </div>
       <div class="brand-info">
-        <!-- Section 1: Pharmacy Name -->
         <h1 id="hdr-shop-name">Pharmacy Software</h1>
-        <!-- Section 2: Address -->
         <p id="hdr-shop-address"># 4/85, Near RTC Busstand, Kambadur, Anantapur Dist, Andhra Pradesh, 515765</p>
       </div>
     </div>
 
-    <!-- Current Date & Time only -->
     <div class="center-clock-box">
       <div class="live-time" id="live-clock">Loading Date &amp; Time...</div>
     </div>
 
-    <!-- Section 3: DL No (Form 20, Form 21, DL EXP date) -->
     <div class="dl-box">
       <div><strong>Form 20:</strong> <span id="hdr-form20">AP/12/06/2024-55140</span></div>
       <div><strong>Form 21:</strong> <span id="hdr-form21">AP/12/06/2024-55141</span></div>
@@ -1061,7 +1144,7 @@
                 </button>
                 <button class="quick-box" onclick="goInventory('add')">
                   <strong>(ii) Add Medicine</strong>
-                  <span>Add new items (MM/YYYY)</span>
+                  <span>Scan photo or enter (MM/YYYY)</span>
                 </button>
                 <button class="quick-box" onclick="goInventory('delete')">
                   <strong>(iii) Delete Medicine</strong>
@@ -1162,6 +1245,7 @@
       <!-- INVENTORY VIEW -->
       <div id="view-inventory" class="main-view hidden">
 
+        <!-- (i) STOCK SUB-SECTION -->
         <div id="inv-stock" class="inv-subview panel-card">
           <div class="toolbar-row">
             <div>
@@ -1198,15 +1282,42 @@
           </div>
         </div>
 
+        <!-- (ii) ADD MEDICINE SUB-SECTION (CAMERA SCAN + PREVIEW + VERTICAL ROW FORM) -->
         <div id="inv-add" class="inv-subview panel-card hidden">
           <div class="toolbar-row" style="max-width: 720px; margin: 0 auto 16px auto;">
             <div>
               <div class="panel-title">Inventory &gt; Add Medicine</div>
-              <div class="panel-subtitle" style="margin-bottom:0;">Medicine Name &amp; Batch Number automatically convert to CAPITAL letters. Dates use Month/Year (MM/YYYY).</div>
+              <div class="panel-subtitle" style="margin-bottom:0;">Capture a photo to auto-extract details into a preview, or fill the form below. Name &amp; Batch auto-capitalize; Dates use MM/YYYY.</div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="btn btn-outline btn-sm" onclick="openSettingsModal('categories')">Edit Types / Schedules</button>
               <button class="btn btn-outline btn-sm desktop-only-btn" onclick="addMedicineEntryCard()">+ Add Another Medicine</button>
+            </div>
+          </div>
+
+          <!-- CAMERA CAPTURE & OCR BOX -->
+          <div class="camera-scan-box">
+            <div>
+              <h4>📷 Scan Medicine Strip / Box with Camera</h4>
+              <p>Capture a clear photo to extract Name, Batch, MFG, EXP &amp; MRP and preview before saving.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                📷 Capture Photo
+                <input type="file" id="med-camera-input" accept="image/*" capture="environment" style="display:none;" onchange="handleMedicineImageCapture(event)" />
+              </label>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                🖼️ Choose Image
+                <input type="file" id="med-gallery-input" accept="image/*" style="display:none;" onchange="handleMedicineImageCapture(event)" />
+              </label>
+            </div>
+          </div>
+
+          <!-- OCR EXTRACTION PROGRESS INDICATOR -->
+          <div id="ocr-progress-box" class="ocr-progress-wrap hidden">
+            <div id="ocr-status-text">Reading medicine photo... Please wait.</div>
+            <div class="ocr-bar-bg">
+              <div id="ocr-bar-fill" class="ocr-bar-fill"></div>
             </div>
           </div>
 
@@ -1218,6 +1329,7 @@
           </div>
         </div>
 
+        <!-- (iii) DELETE MEDICINE SUB-SECTION -->
         <div id="inv-delete" class="inv-subview panel-card hidden">
           <div class="toolbar-row">
             <div>
@@ -1250,6 +1362,7 @@
           </div>
         </div>
 
+        <!-- (iv) NEAR TO EXPIRY SUB-SECTION -->
         <div id="inv-near-expiry" class="inv-subview panel-card hidden">
           <div class="toolbar-row">
             <div>
@@ -1283,6 +1396,7 @@
           </div>
         </div>
 
+        <!-- (v) EXPIRED SUB-SECTION -->
         <div id="inv-expired" class="inv-subview panel-card hidden">
           <div class="toolbar-row">
             <div>
@@ -1311,6 +1425,7 @@
           </div>
         </div>
 
+        <!-- (vi) OUT OF STOCK SUB-SECTION -->
         <div id="inv-out-of-stock" class="inv-subview panel-card hidden">
           <div class="toolbar-row">
             <div>
@@ -1507,6 +1622,77 @@
     </main>
   </div>
 
+  <!-- CAPTURED MEDICINE PREVIEW MODAL (WITH EDIT DETAILS & SAVE TO STOCK OPTIONS) -->
+  <div id="ocr-preview-modal" class="modal-backdrop" onclick="if(event.target===this) closeModal('ocr-preview-modal')">
+    <div class="modal-box" style="max-width: 600px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="color: var(--primary-navy);">Captured Medicine Preview</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('ocr-preview-modal')">✕</button>
+      </div>
+
+      <img id="ocr-preview-img" class="ocr-preview-img" src="" alt="Captured Medicine Photo" />
+
+      <details style="margin-bottom: 12px;">
+        <summary style="cursor:pointer; font-size:0.82rem; font-weight:600; color:var(--primary-teal); margin-bottom:4px;">View raw text read from image</summary>
+        <div id="ocr-raw-text" class="ocr-raw-text"></div>
+      </details>
+
+      <div id="ocr-mode-note" style="background:#f0fdfa; border:1px solid #99f6e4; color:#0f766e; font-size:0.82rem; font-weight:600; padding:8px 12px; border-radius:6px; margin-bottom:12px;">
+        Review the extracted details below. Click <strong>Edit Details</strong> to make corrections, or <strong>Save to Stock</strong> to add immediately.
+      </div>
+
+      <div class="form-group">
+        <label>Medicine Name (Auto-Capital):</label>
+        <input type="text" id="ocr-med-name" class="form-control uppercase-input ocr-field" disabled oninput="this.value = this.value.toUpperCase()" />
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+        <div class="form-group">
+          <label>Medicine Type:</label>
+          <select id="ocr-med-type" class="form-control ocr-field" disabled></select>
+        </div>
+        <div class="form-group">
+          <label>Schedule:</label>
+          <select id="ocr-med-sch" class="form-control ocr-field" disabled></select>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+        <div class="form-group">
+          <label>Batch Number (Auto-Capital):</label>
+          <input type="text" id="ocr-med-batch" class="form-control uppercase-input ocr-field" disabled oninput="this.value = this.value.toUpperCase()" />
+        </div>
+        <div class="form-group">
+          <label>Stock Quantity:</label>
+          <input type="number" id="ocr-med-qty" class="form-control ocr-field" min="0" value="10" disabled />
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;">
+        <div class="form-group">
+          <label>MFG Date (MM/YYYY):</label>
+          <input type="month" id="ocr-med-mfg" class="form-control ocr-field" disabled />
+        </div>
+        <div class="form-group">
+          <label>EXP Date (MM/YYYY):</label>
+          <input type="month" id="ocr-med-exp" class="form-control ocr-field" disabled />
+        </div>
+        <div class="form-group">
+          <label>MRP (₹):</label>
+          <input type="number" step="0.01" id="ocr-med-mrp" class="form-control ocr-field" disabled />
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:14px; flex-wrap:wrap;">
+        <button type="button" id="btn-ocr-edit" class="btn btn-amber" onclick="enableOcrPreviewEditing()">&#9998; Edit Details</button>
+        <div style="display:flex; gap:8px; margin-left:auto;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('ocr-preview-modal')">Cancel</button>
+          <button type="button" class="btn btn-teal" onclick="saveOcrMedicineToStock()">Save to Stock</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- EDIT MEDICINE MODAL -->
   <div id="edit-med-modal" class="modal-backdrop" onclick="if(event.target===this) closeModal('edit-med-modal')">
     <div class="modal-box" style="max-width: 540px;">
@@ -1617,7 +1803,7 @@
           </p>
           <div class="form-group">
             <label>Firebase Realtime Database URL</label>
-            <input type="url" id="cloud-db-url" class="form-control" value="https://durgamedicals-4333b-default-rtdb.asia-southeast1.firebasedatabase.app" />
+            <input type="url" id="cloud-db-url" class="form-control" value="https://durga-medicals-default-rtdb.asia-southeast1.firebasedatabase.app" />
           </div>
           <div class="form-group">
             <label>Store Sync ID (Use the same ID on all devices)</label>
@@ -1680,14 +1866,14 @@
   <script>
     // =========================================================================
     // CONNECTED FIREBASE REALTIME DATABASE ENDPOINT:
-    const DEFAULT_FIREBASE_URL = "https://durgamedicals-4333b-default-rtdb.asia-southeast1.firebasedatabase.app";
+    const DEFAULT_FIREBASE_URL = "https://durga-medicals-default-rtdb.asia-southeast1.firebasedatabase.app";
     const DEFAULT_STORE_ID = "durga_medicals_kambadur";
     // =========================================================================
 
-    const STORAGE_KEY = "durgamedicals_4333b_db_v1";
-    const CLOUD_CFG_KEY = "durgamedicals_4333b_cloud_cfg";
-    const SESSION_KEY = "durgamedicals_4333b_logged_in_persist";
-    const DRAFT_BILL_KEY = "durgamedicals_4333b_draft_bill";
+    const STORAGE_KEY = "durga_medicals_db_v4";
+    const CLOUD_CFG_KEY = "durga_medicals_cloud_cfg";
+    const SESSION_KEY = "durga_logged_in_persist";
+    const DRAFT_BILL_KEY = "durga_medicals_draft_bill";
 
     function formatBillNo(num) {
       const n = parseInt(num, 10);
@@ -1744,9 +1930,8 @@
     function getCloudConfig() {
       try {
         const saved = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || "{}");
-        const dbUrl = (saved.dbUrl || DEFAULT_FIREBASE_URL || "").trim().replace(/\/+$/, "");
         return {
-          dbUrl,
+          dbUrl: (saved.dbUrl || DEFAULT_FIREBASE_URL || "").trim().replace(/\/+$/, ""),
           storeId: (saved.storeId || DEFAULT_STORE_ID).trim()
         };
       } catch (e) {
@@ -1800,11 +1985,7 @@
 
     // --- LOAD LOCAL + CLOUD DATA ---
     async function loadData() {
-      const savedLocal =
-        localStorage.getItem(STORAGE_KEY) ||
-        localStorage.getItem("durga_medicals_db_v4") ||
-        localStorage.getItem("durga_medicals_db_v3");
-
+      const savedLocal = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("durga_medicals_db_v3");
       if (savedLocal) {
         try {
           appData = mergeWithDefaults(JSON.parse(savedLocal));
@@ -1901,7 +2082,7 @@
       } catch (err) {
         console.error("Cloud pull error:", err);
         setAutoSaveStatus("error", "&#9888; Offline Mode (Local Saved)");
-        if (manualAlert) alert("Could not reach Cloud database. Check internet connection or Firebase rules.");
+        if (manualAlert) alert("Could not reach Cloud database. Check internet connection.");
       }
     }
 
@@ -2138,7 +2319,7 @@
       }
     }
 
-    // --- DATE HELPERS ---
+    // --- DATE HELPERS FOR MONTH/YEAR (MM/YYYY) ---
     function toYearMonth(dateStr) {
       if (!dateStr) return "";
       const parts = dateStr.split("-");
@@ -2160,6 +2341,205 @@
       const parts = dateStr.split("-");
       if (parts.length >= 2) return `${parts[1]}/${parts[0]}`;
       return dateStr;
+    }
+
+    // --- CAMERA OCR EXTRACTION & PREVIEW ---
+    function parseDateToYearMonth(raw) {
+      if (!raw) return "";
+      const monthMap = {
+        JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06",
+        JUL: "07", AUG: "08", SEP: "09", SEPT: "09", OCT: "10", NOV: "11", DEC: "12"
+      };
+      const clean = raw.toUpperCase().replace(/[^A-Z0-9\/\- ]/g, " ").trim();
+      let m = clean.match(/\b(0?[1-9]|1[0-2])\s*[\/\-]\s*(20\d{2}|\d{2})\b/);
+      if (m) {
+        const mm = m[1].padStart(2, "0");
+        const yyyy = m[2].length === 2 ? "20" + m[2] : m[2];
+        return `${yyyy}-${mm}`;
+      }
+      m = clean.match(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC)[A-Z]*\s*[\-\/]?\s*(20\d{2}|\d{2})\b/);
+      if (m) {
+        const mm = monthMap[m[1]];
+        const yyyy = m[2].length === 2 ? "20" + m[2] : m[2];
+        return `${yyyy}-${mm}`;
+      }
+      return "";
+    }
+
+    function detectMedicineTypeFromText(text) {
+      const upper = text.toUpperCase();
+      if (/\b(SYP|SYRUP|SUSP|SUSPENSION)\b/.test(upper)) return findTypeMatch("Syrups");
+      if (/\b(EYE|EAR|NASAL)\s*DROP/.test(upper)) return findTypeMatch("Drops (Eye/Ear/Nasal)");
+      if (/\b(DROP|DROPS)\b/.test(upper)) return findTypeMatch("Drops (Oral)");
+      if (/\b(INJ|INJECTION|VIAL|AMPOULE)\b/.test(upper)) return findTypeMatch("Injections");
+      if (/\b(SOAP)\b/.test(upper)) return findTypeMatch("Soaps");
+      if (/\b(CREAM|OINT|OINTMENT|GEL)\b/.test(upper)) return findTypeMatch("Creams / Ointments");
+      if (/\b(LOTION)\b/.test(upper)) return findTypeMatch("Lotions");
+      return appData.medicineTypes[0] || "Tablets";
+    }
+
+    function findTypeMatch(preferred) {
+      if (appData.medicineTypes.includes(preferred)) return preferred;
+      const found = appData.medicineTypes.find(t => t.toLowerCase().includes(preferred.split(" ")[0].toLowerCase()));
+      return found || appData.medicineTypes[0];
+    }
+
+    function extractMedicineDetailsFromText(text) {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 2);
+      const upper = text.toUpperCase();
+
+      // Medicine Name: pick first clean line that isn't a label like B.No, MRP, MFG, EXP, Schedule
+      let name = "";
+      for (const line of lines) {
+        const lu = line.toUpperCase();
+        if (/^(B\.?\s*NO|BATCH|LOT|MFG|MFD|EXP|MRP|RS|DATE|USE|FOR|KEEP|STORE|SCHEDULE|RX|IP|BP)/.test(lu)) continue;
+        if (line.replace(/[^A-Za-z]/g, "").length >= 3) {
+          name = line.replace(/[^A-Za-z0-9\-\s\.\%]/g, "").trim().toUpperCase();
+          break;
+        }
+      }
+
+      // Batch Number
+      let batch = "";
+      const batchMatch = upper.match(/(?:B\.?\s*NO|BATCH(?:\s*NO)?|LOT(?:\s*NO)?)\s*[\.:\-\s#]*([A-Z0-9\-\/]{3,20})/);
+      if (batchMatch) batch = batchMatch[1].trim();
+
+      // MFG Date
+      let mfg = "";
+      const mfgMatch = upper.match(/(?:MFG|MFD|M\.?\s*D\.?)(?:\s*DATE)?\s*[\.:\-\s]*([A-Z0-9\/\-]{4,12})/);
+      if (mfgMatch) mfg = parseDateToYearMonth(mfgMatch[1]);
+
+      // EXP Date
+      let exp = "";
+      const expMatch = upper.match(/(?:EXP|EXPIRY|E\.?\s*D\.?)(?:\s*DATE)?\s*[\.:\-\s]*([A-Z0-9\/\-]{4,12})/);
+      if (expMatch) exp = parseDateToYearMonth(expMatch[1]);
+
+      // MRP
+      let mrp = "";
+      const mrpMatch = upper.match(/(?:MRP|M\.R\.P\.?|RS\.?|₹)\s*[\.:\-\s]*(\d+(?:\.\d{1,2})?)/);
+      if (mrpMatch) mrp = mrpMatch[1];
+
+      // Schedule
+      let schedule = appData.schedules[0] || "G";
+      if (/\bSCHEDULE\s*H1\b/.test(upper) && appData.schedules.includes("H1")) {
+        schedule = "H1";
+      } else if (/\bSCHEDULE\s*H\b/.test(upper) && appData.schedules.includes("H")) {
+        schedule = "H";
+      }
+
+      const type = detectMedicineTypeFromText(text);
+
+      return { name, batch, mfg, exp, mrp, schedule, type };
+    }
+
+    async function handleMedicineImageCapture(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+
+      const progressBox = document.getElementById("ocr-progress-box");
+      const statusText = document.getElementById("ocr-status-text");
+      const barFill = document.getElementById("ocr-bar-fill");
+
+      progressBox.classList.remove("hidden");
+      statusText.textContent = "Loading photo and preparing scanner...";
+      barFill.style.width = "10%";
+
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      let extractedText = "";
+      try {
+        if (typeof Tesseract === "undefined") {
+          throw new Error("OCR library not loaded. Check your internet connection.");
+        }
+        const result = await Tesseract.recognize(dataUrl, "eng", {
+          logger: m => {
+            if (m.status === "recognizing text" && typeof m.progress === "number") {
+              const pct = Math.round(m.progress * 100);
+              statusText.textContent = `Extracting medicine details... ${pct}%`;
+              barFill.style.width = Math.max(15, pct) + "%";
+            } else if (m.status) {
+              statusText.textContent = `Scanner: ${m.status}...`;
+            }
+          }
+        });
+        extractedText = (result && result.data && result.data.text) ? result.data.text : "";
+      } catch (err) {
+        console.error("OCR error:", err);
+        alert("Could not automatically read text from this photo. You can still enter or edit the details in the preview.");
+      } finally {
+        progressBox.classList.add("hidden");
+        barFill.style.width = "0%";
+      }
+
+      const details = extractMedicineDetailsFromText(extractedText);
+      openOcrPreviewModal(dataUrl, extractedText, details);
+    }
+
+    function openOcrPreviewModal(imgSrc, rawText, details) {
+      document.getElementById("ocr-preview-img").src = imgSrc;
+      document.getElementById("ocr-raw-text").textContent = rawText.trim() || "(No readable text detected — click Edit Details to fill manually.)";
+
+      const typeSel = document.getElementById("ocr-med-type");
+      typeSel.innerHTML = appData.medicineTypes.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+      typeSel.value = details.type || appData.medicineTypes[0];
+
+      const schSel = document.getElementById("ocr-med-sch");
+      schSel.innerHTML = appData.schedules.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      schSel.value = details.schedule || appData.schedules[0];
+
+      document.getElementById("ocr-med-name").value = (details.name || "").toUpperCase();
+      document.getElementById("ocr-med-batch").value = (details.batch || "").toUpperCase();
+      document.getElementById("ocr-med-mfg").value = details.mfg || "";
+      document.getElementById("ocr-med-exp").value = details.exp || "";
+      document.getElementById("ocr-med-mrp").value = details.mrp || "";
+      document.getElementById("ocr-med-qty").value = 10;
+
+      // Start preview fields locked until user clicks "Edit Details"
+      document.querySelectorAll(".ocr-field").forEach(el => el.disabled = true);
+      document.getElementById("btn-ocr-edit").classList.remove("hidden");
+      document.getElementById("ocr-mode-note").innerHTML = 'Review the extracted details below. Click <strong>Edit Details</strong> to make corrections, or <strong>Save to Stock</strong> to add immediately.';
+
+      openModal("ocr-preview-modal");
+    }
+
+    function enableOcrPreviewEditing() {
+      document.querySelectorAll(".ocr-field").forEach(el => el.disabled = false);
+      document.getElementById("btn-ocr-edit").classList.add("hidden");
+      document.getElementById("ocr-mode-note").innerHTML = 'Editing enabled. Update any field below and click <strong>Save to Stock</strong>.';
+      document.getElementById("ocr-med-name").focus();
+    }
+
+    function saveOcrMedicineToStock() {
+      const name = document.getElementById("ocr-med-name").value.trim().toUpperCase();
+      if (!name) {
+        enableOcrPreviewEditing();
+        alert("Medicine Name is required. Please enter it and click Save to Stock.");
+        return;
+      }
+
+      const type = document.getElementById("ocr-med-type").value;
+      const schedule = document.getElementById("ocr-med-sch").value;
+      const batch = (document.getElementById("ocr-med-batch").value.trim() || "N/A").toUpperCase();
+      const qty = parseInt(document.getElementById("ocr-med-qty").value, 10) || 0;
+      const mfg = document.getElementById("ocr-med-mfg").value;
+      const exp = document.getElementById("ocr-med-exp").value;
+      const mrp = parseFloat(document.getElementById("ocr-med-mrp").value) || 0;
+
+      appData.inventory.push({
+        id: "med_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        name, type, batch, schedule, mfg, exp, mrp, qty
+      });
+
+      saveData();
+      renderStockSection();
+      closeModal("ocr-preview-modal");
+      alert(name + " saved to Stock! Staying on Add Medicine section.");
     }
 
     // --- INVENTORY: (i) STOCK ---
@@ -2409,9 +2789,10 @@
       }
 
       saveData();
+      renderStockSection();
       document.getElementById("add-med-cards-container").innerHTML = "";
       addMedicineEntryCard();
-      switchInvSub("stock");
+      alert(addedCount + " medicine(s) saved to Stock! Ready to add more.");
     }
 
     // --- INVENTORY: (iii) DELETE MEDICINE ---
@@ -2839,7 +3220,6 @@
       }
     }
 
-    // --- SAVED BILLS ---
     function renderAllBillsTable() {
       const q = (document.getElementById("search-all-bills").value || "").toLowerCase();
       const filtered = appData.bills.filter(b =>
@@ -3094,7 +3474,7 @@
       renderEditableTags();
     }
 
-    // --- CALCULATOR ---
+    // --- CALCULATOR LOGIC ---
     let calcExpr = "";
     function calcAppend(val) {
       calcExpr += val;
